@@ -112,6 +112,25 @@
         .btn-stop:hover { background: #E53935; }
         .btn-sim { padding: 6px 14px; font-size: 12px; background: var(--bg-secondary); color: var(--text-primary); border: 1px solid var(--border); }
         .btn-sim:hover { background: var(--border); }
+        .upload-zone {
+            border: 2px dashed var(--border);
+            border-radius: 12px;
+            padding: 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            color: var(--text-secondary);
+            font-size: 13px;
+        }
+        .upload-zone:hover, .upload-zone.dragover {
+            border-color: var(--accent);
+            color: var(--accent);
+            background: rgba(33,150,243,0.05);
+        }
+        .upload-zone input { display: none; }
+        .upload-result { margin-top: 8px; font-size: 12px; padding: 8px; border-radius: 6px; }
+        .upload-result.success { background: rgba(76,175,80,0.1); color: var(--accent-green); }
+        .upload-result.fall { background: rgba(244,67,54,0.1); color: var(--accent-red); }
         .right-panel { display: flex; flex-direction: column; gap: 16px; }
         .card {
             background: var(--bg-card);
@@ -210,6 +229,16 @@
                             <span style="font-size:12px;color:var(--text-secondary);margin-left:8px">灵敏度:</span>
                             <input type="range" min="0" max="100" value="75" style="width:120px" oninput="updateSensitivity(this.value)">
                             <span id="sensValue" style="font-size:12px">75%</span>
+                        </div>
+
+                        <div class="card">
+                            <div class="card-title">📁 上传检测图片/视频</div>
+                            <div class="upload-zone" id="uploadZone" onclick="document.getElementById('fileInput').click()">
+                                <div>📤 点击或拖拽文件到这里</div>
+                                <div style="font-size:11px;margin-top:4px">支持 JPG/PNG/MP4/AVI/MOV</div>
+                                <input type="file" id="fileInput" accept="image/jpeg,image/png,video/mp4,video/avi,video/mov,video/mkv" onchange="uploadFile(this.files[0])">
+                            </div>
+                            <div id="uploadResult"></div>
                         </div>
 
                         <div class="card">
@@ -359,6 +388,62 @@
                 `<div class="kp-item"><span>${j}</span><span class="kp-conf">${(0.7+Math.random()*0.3).toFixed(2)}</span></div>`
             ).join('');
         }
+
+        async function uploadFile(file) {
+            if (!file) return;
+            const resultDiv = document.getElementById('uploadResult');
+            resultDiv.innerHTML = '⏳ 处理中...';
+            resultDiv.className = 'upload-result';
+
+            const formData = new FormData();
+            formData.append('file', file);
+
+            const isVideo = file.name.match(/\.(mp4|avi|mov|mkv|webm)$/i);
+            const endpoint = isVideo ? `${API}/upload/video` : `${API}/upload/image`;
+
+            try {
+                const resp = await fetch(endpoint, { method: 'POST', body: formData });
+                const data = await resp.json();
+
+                if (data.success) {
+                    const r = data.data.result || data.data;
+                    const isFall = r.is_fall || (data.data.falls_detected > 0);
+
+                    if (isVideo) {
+                        resultDiv.innerHTML = `✅ ${data.data.filename} | ${data.data.total_frames} 帧 | 检测到 ${data.data.falls_detected} 次跌倒`;
+                        resultDiv.className = 'upload-result ' + (data.data.falls_detected > 0 ? 'fall' : 'success');
+                    } else {
+                        resultDiv.innerHTML = `✅ ${data.data.filename} (${data.data.width}x${data.data.height}) | 跌倒: ${r.is_fall ? '是 ⚠️' : '否'} | 置信度: ${(r.confidence*100).toFixed(1)}%`;
+                        resultDiv.className = 'upload-result ' + (r.is_fall ? 'fall' : 'success');
+                    }
+
+                    // Update keypoint display
+                    updateKeypoints(isFall);
+
+                    // Add to event log
+                    if (isFall) {
+                        addSimResult('文件检测', {confidence: r.confidence || 0.5}, true);
+                    }
+                } else {
+                    resultDiv.innerHTML = '❌ ' + data.error;
+                    resultDiv.className = 'upload-result fall';
+                }
+            } catch (e) {
+                resultDiv.innerHTML = '❌ 上传失败: ' + e.message;
+                resultDiv.className = 'upload-result fall';
+            }
+        }
+
+        // Drag-and-drop support
+        const uploadZone = document.getElementById('uploadZone');
+        uploadZone.addEventListener('dragover', (e) => { e.preventDefault(); uploadZone.classList.add('dragover'); });
+        uploadZone.addEventListener('dragleave', () => { uploadZone.classList.remove('dragover'); });
+        uploadZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadZone.classList.remove('dragover');
+            const file = e.dataTransfer.files[0];
+            if (file) uploadFile(file);
+        });
 
         function clearEvents() {
             document.getElementById('eventList').innerHTML = '<div style="font-size:12px;color:var(--text-secondary)">暂无检测记录</div>';

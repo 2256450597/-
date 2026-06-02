@@ -33,11 +33,17 @@ func AdaptiveImageEnhancement(
 	}
 
 	height := len(frameData)
-	width := len(frameData[0])
+	rowLen := len(frameData[0])
+	// Support both grayscale (width = rowLen) and RGB-interleaved (width = rowLen/3)
+	width := rowLen
+	if rowLen%3 == 0 && rowLen > height*2 {
+		// Likely RGB interleaved format (3 values per pixel)
+		width = rowLen / 3
+	}
 
 	enhancedFrame := make([][]float32, height)
 	for i := range enhancedFrame {
-		enhancedFrame[i] = make([]float32, width)
+		enhancedFrame[i] = make([]float32, rowLen)
 	}
 
 	// Fast block-level illumination estimation
