@@ -216,8 +216,9 @@
             <div class="content-area">
                 <div class="dashboard-grid">
                     <div class="main-panel">
-                        <div class="video-canvas" id="videoCanvas">
-                            <div>
+                        <div class="video-canvas" id="videoCanvas" style="overflow:hidden;position:relative">
+                            <img id="cameraFeed" src="" style="width:100%;height:100%;object-fit:contain;display:none" alt="Camera">
+                            <div id="videoPlaceholder">
                                 <div class="video-placeholder">📷</div>
                                 <div id="videoStatus">等待启动监控...</div>
                             </div>
@@ -290,6 +291,7 @@
     <script>
         let monitoring = false;
         let ws = null;
+        let cameraTimer = null;
         const API = '/api/v1';
 
         function connectWS() {
@@ -309,8 +311,16 @@
                 monitoring = true;
                 document.getElementById('btnStart').style.display = 'none';
                 document.getElementById('btnStop').style.display = 'inline-block';
-                document.getElementById('videoStatus').textContent = '监控运行中...';
+                document.getElementById('videoPlaceholder').style.display = 'none';
+                document.getElementById('cameraFeed').style.display = 'block';
+                document.getElementById('videoStatus').textContent = '摄像头实时监控中...';
                 connectWS();
+                // Poll camera frames at ~10 FPS
+                cameraTimer = setInterval(() => {
+                    document.getElementById('cameraFeed').src = '/camera/frame?' + Date.now();
+                }, 100);
+            } else {
+                alert('摄像头启动失败: ' + (data.error || '未知错误'));
             }
         }
 
@@ -319,8 +329,12 @@
             monitoring = false;
             document.getElementById('btnStart').style.display = 'inline-block';
             document.getElementById('btnStop').style.display = 'none';
+            document.getElementById('cameraFeed').style.display = 'none';
+            document.getElementById('videoPlaceholder').style.display = 'block';
             document.getElementById('videoStatus').textContent = '监控已停止';
             if (ws) ws.close();
+            if (cameraTimer) { clearInterval(cameraTimer); cameraTimer = null; }
+            document.getElementById('cameraFeed').src = '';
         }
 
         function updateSensitivity(val) {
